@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
+<title>Доска</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#41506b;color:#fff;font:18px/1.5 system-ui,sans-serif;text-align:center;padding:24px;box-sizing:border-box}button{margin-top:16px;padding:12px 24px;border:0;border-radius:12px;background:#2f5bea;color:#fff;font:inherit;cursor:pointer}</style></head>
+<body><div><div id="msg">Открываю доску…</div><button id="again" hidden>Попробовать ещё раз</button></div>
+<script>
+// Постоянная ссылка: /doska/#<код доски>. Код остаётся в браузере, им же расшифровывается текущий адрес доски.
+const token = location.hash.slice(1), again = document.getElementById('again');
+const sha = async s => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
+const hex = b => [...b].map(x => x.toString(16).padStart(2, '0')).join('');
+const stop = t => { document.getElementById('msg').textContent = t; again.hidden = false; };
+async function addresses() {
+  const tries = [
+    ['https://api.github.com/repos/zlobni1337/doska/contents/address.json', { headers: { Accept: 'application/vnd.github.raw+json' }, cache: 'no-store' }],
+    ['https://raw.githubusercontent.com/zlobni1337/doska/main/address.json?' + Date.now(), { cache: 'no-store' }]   // запасной путь: у первого есть лимит запросов
+  ];
+  for (const t of tries) try { const r = await fetch(...t); if (r.ok) return await r.json(); } catch { }
+  throw 0;
+}
+async function open_() {
+  if (!/^[\w-]{10,}$/.test(token)) return stop('Ссылка неполная. Скопируйте её целиком.');
+  let list; try { list = await addresses(); } catch { return stop('Нет связи. Проверьте интернет.'); }
+  const box = list[hex(await sha('id:' + token)).slice(0, 32)];
+  if (!box) return stop('Эта ссылка больше не действует. Попросите у преподавателя новую.');
+  const b = Uint8Array.from(atob(box), c => c.charCodeAt(0)), key = await crypto.subtle.importKey('raw', await sha('key:' + token), 'AES-GCM', false, ['decrypt']);
+  const base = new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12) }, key, b.slice(12)));
+  if (base.startsWith('https://')) location.replace(base + '/b/' + token);
+}
+const go = () => open_().catch(() => stop('Не получилось открыть доску.'));
+again.onclick = () => location.reload(); addEventListener('hashchange', () => location.reload()); go();
+</script></body></html>
