@@ -8,6 +8,7 @@
 const token = location.hash.slice(1), again = document.getElementById('again');
 const sha = async s => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
 const hex = b => [...b].map(x => x.toString(16).padStart(2, '0')).join('');
+const wait = t => { document.getElementById('msg').textContent = t; setTimeout(go, 5000); };
 const stop = t => { document.getElementById('msg').textContent = t; again.hidden = false; };
 async function addresses() {
   const tries = [
@@ -19,11 +20,13 @@ async function addresses() {
 }
 async function open_() {
   if (!/^[\w-]{10,}$/.test(token)) return stop('Ссылка неполная. Скопируйте её целиком.');
-  let list; try { list = await addresses(); } catch { return stop('Нет связи. Проверьте интернет.'); }
+  let list; try { list = await addresses(); } catch { return wait('Нет связи с интернетом. Пробую ещё раз…'); }
   const box = list[hex(await sha('id:' + token)).slice(0, 32)];
   if (!box) return stop('Эта ссылка больше не действует. Попросите у преподавателя новую.');
   const b = Uint8Array.from(atob(box), c => c.charCodeAt(0)), key = await crypto.subtle.importKey('raw', await sha('key:' + token), 'AES-GCM', false, ['decrypt']);
   const base = new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12) }, key, b.slice(12)));
+  // Адрес мог только что смениться: открываем, когда доска действительно отвечает.
+  if (!await fetch(base + '/', { cache: 'no-store', signal: AbortSignal.timeout(10000) }).then(r => r.ok, () => false)) return wait('Доска сейчас не в сети. Откроется сама, как только появится…');
   if (base.startsWith('https://')) location.replace(base + '/b/' + token);
 }
 const go = () => open_().catch(() => stop('Не получилось открыть доску.'));
